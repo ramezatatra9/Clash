@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clash-of-clans-telegram-bot"
+version = "1.0.0"
+description = "Advanced Arabic-first Clash of Clans Telegram Bot powered by Aiogram 3, PostgreSQL, Redis, and the Official Clash of Clans API."
+requires-python = ">=3.11"
+dependencies = [
+    "aiogram>=3.15.0,<4.0",
+    "httpx>=0.27.0,<1.0",
+    "SQLAlchemy[asyncio]>=2.0.35,<3.0",
+    "asyncpg>=0.30.0,<1.0",
+    "alembic>=1.14.0,<2.0",
+    "redis>=5.2.0,<6.0",
+    "pydantic>=2.9.0,<3.0",
+    "pydantic-settings>=2.6.0,<3.0",
+    "APScheduler>=3.10.4,<4.0",
+    "aiosqlite>=0.20.0,<1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0,<9.0",
+    "pytest-asyncio>=0.24.0,<1.0",
+    "ruff>=0.8.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
