@@ -300,3 +300,53 @@ class BroadcastLog(Base):
     succeeded: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     failed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class AIPlayerConfig(Base, TimestampMixin):
+    """Per-account autonomous AI management state, strategy, and natural-language directives."""
+
+    __tablename__ = "ai_player_configs"
+    __table_args__ = (UniqueConstraint("user_id", "player_tag", name="uq_ai_cfg_user_tag"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    player_tag: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
+    mode: Mapped[str] = mapped_column(String(16), default="stopped", nullable=False)  # stopped, active, paused
+    focus_strategy: Mapped[str] = mapped_column(String(32), default="balanced", nullable=False)
+    save_gems: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    last_instruction: Mapped[str | None] = mapped_column(Text, nullable=True)
+    priorities_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    recommended_army: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_evaluated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_daily_report_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AIExecutionTask(Base, TimestampMixin):
+    """Prioritized AI task queue separating AUTO_VERIFIED actions from BLOCKED_UNSUPPORTED game actions."""
+
+    __tablename__ = "ai_execution_tasks"
+    __table_args__ = (
+        Index("ix_ai_task_lookup", "user_id", "player_tag", "status"),
+        UniqueConstraint("user_id", "player_tag", "task_key", name="uq_ai_task_key"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    player_tag: Mapped[str] = mapped_column(String(20), nullable=False)
+    task_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    category: Mapped[str] = mapped_column(String(32), nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    priority_score: Mapped[int] = mapped_column(Integer, default=50, nullable=False)
+    execution_mode: Mapped[str] = mapped_column(
+        String(24), default="BLOCKED_UNSUPPORTED", nullable=False
+    )  # AUTO_VERIFIED | BLOCKED_UNSUPPORTED
+    status: Mapped[str] = mapped_column(
+        String(24), default="queued", nullable=False
+    )  # queued | in_progress | completed | blocked_unsupported | paused
+    verified_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    blocked_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    target_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    baseline_level: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
