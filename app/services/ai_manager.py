@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
 
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -390,7 +389,7 @@ async def evaluate_village_and_build_queue(
                 session,
                 user_id=cfg.user_id,
                 player_tag=cfg.player_tag,
-                task_key=f"hero_up_{target_h.name.lower().replace(' ', '_')}",
+                task_key=f"hero_up_{target_h.name.lower().replace(' ', '_')}_{target_h.level}",
                 category="hero_upgrade",
                 title=(
                     f"ترقية البطل {target_h.name} ({target_h.level} → {target_h.level + 1})"
@@ -414,7 +413,7 @@ async def evaluate_village_and_build_queue(
                 session,
                 user_id=cfg.user_id,
                 player_tag=cfg.player_tag,
-                task_key=f"army_up_{target_t.name.lower().replace(' ', '_')}",
+                task_key=f"army_up_{target_t.name.lower().replace(' ', '_')}_{target_t.level}",
                 category="army_upgrade",
                 title=(
                     f"ترقية {target_t.name} ({target_t.level} → {target_t.level + 1})"

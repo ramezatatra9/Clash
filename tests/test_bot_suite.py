@@ -353,10 +353,95 @@ async def test_database_services_and_scheduler_end_to_end() -> None:
         assert await run_builder_reminders(None, db) == 1
         assert await run_builder_reminders(None, db) == 0
 
-        # Ensure Dispatcher wires all routers cleanly
+        # Ensure Dispatcher wires all routers cleanly (including ai_auto last)
         settings = Settings(bot_token="123:abc", admin_ids=[123456])
         cache = CacheManager("redis://localhost:6399/0")
         dp = create_dispatcher(settings=settings, db=db, cache=cache, coc=CoCApiClient(token="tok"))
-        assert len(dp.sub_routers) == 10
+        assert len(dp.sub_routers) == 11
+    finally:
+        await db.close()
+
+
+@pytest.mark.asyncio
+async def test_ai_manager_nl_parser_and_api_verification() -> None:
+    from app.scheduler.jobs import run_ai_management_cycle
+    from app.services.ai_manager import (
+        apply_nl_instruction,
+        format_ai_daily_report,
+        format_ai_priorities,
+        format_ai_status_report,
+        get_or_create_ai_config,
+        list_ai_tasks,
+        parse_instruction,
+    )
+
+    # Bilingual natural-language directive parsing
+    d1 = parse_instruction("Focus on farming and upgrading defenses. Save gems.")
+    assert d1.focus_strategy == "farming_defenses"
+    assert d1.save_gems is True
+    assert d1.priorities_delta["farming"] >= 90
+    assert d1.priorities_delta["defenses"] >= 90
+
+    d2 = parse_instruction("ركز على تطوير الجيش وجهز استراتيجية هجوم")
+    assert d2.focus_strategy == "army_offense"
+    assert d2.request_attack_strategy is True
+
+    d3 = parse_instruction("بدي البوت يلعب تلقائياً دون تدخل بشري وتطوير الجدران")
+    assert d3.request_gameplay_automation is True
+    assert d3.priorities_delta["walls"] >= 90
+
+    db = Database("sqlite+aiosqlite:///:memory:")
+    await db.create_tables()
+    try:
+        async with db.session() as session:
+            user = await get_or_create_user(session, 999111, username="auto_user")
+            cfg = await get_or_create_ai_config(session, user.id, "#2PP")
+            cfg.mode = "active"
+            await session.commit()
+
+            p_initial = PlayerSummary.from_api(sample_player_payload("#2PP", "AIHero", 16, 5100))
+            parsed, tasks = await apply_nl_instruction(
+                session, cfg, "Prioritize heroes and prepare an attack strategy", p_initial, lang="ar"
+            )
+            assert parsed.request_attack_strategy is True
+            # Ensure gameplay tasks are honestly BLOCKED_UNSUPPORTED (never faked!)
+            blocked = [t for t in tasks if t.execution_mode == "BLOCKED_UNSUPPORTED"]
+            auto_done = [t for t in tasks if t.execution_mode == "AUTO_VERIFIED" and t.status == "completed"]
+            assert len(blocked) >= 4
+            assert all(t.status == "blocked_unsupported" for t in blocked)
+            assert len(auto_done) >= 2
+
+            status_txt = await format_ai_status_report(session, cfg, "ar")
+            assert "BLOCKED" in status_txt or "محظورة" in status_txt
+            prio_txt = format_ai_priorities(cfg, tasks, "en")
+            assert "BLOCKED_UNSUPPORTED" in prio_txt
+            daily_txt = format_ai_daily_report(cfg, tasks, "en")
+            assert "Completed & Verified" in daily_txt
+            assert "Blocked In-Game Actions" in daily_txt
+
+            # Now simulate REAL upgrade detected in official [API] snapshot (King 92 -> 93)
+            p_upgraded_raw = sample_player_payload("#2PP", "AIHero", 16, 5150)
+            p_upgraded_raw["heroes"][0]["level"] = 93
+
+            async def mock_coc(request: httpx.Request) -> httpx.Response:
+                return httpx.Response(200, json=p_upgraded_raw)
+
+            coc = CoCApiClient(token="tok", transport=httpx.MockTransport(mock_coc))
+            try:
+                assert await run_ai_management_cycle(None, db, coc) == 1
+            finally:
+                await coc.close()
+
+        async with db.session() as verify_session:
+            updated_tasks = await list_ai_tasks(verify_session, user.id, "#2PP")
+            king_done = next(
+                t for t in updated_tasks if t.target_name == "Barbarian King" and t.baseline_level == 92
+            )
+            king_next = next(
+                t for t in updated_tasks if t.target_name == "Barbarian King" and t.baseline_level == 93
+            )
+            assert king_done.status == "completed"
+            assert king_done.verified_by == "api_snapshot"
+            assert king_next.status == "blocked_unsupported"
     finally:
         await db.close()

@@ -26,6 +26,7 @@ A production-grade, **Arabic-first** (Arabic & English) Clash of Clans Telegram 
 17. **Search by Player Name (`بحث بالاسم`)** — Local PostgreSQL index search + official Clan Name search → member picker.
 18. **Services Store (`متجر الخدمات`)** — Admin-managed Arabic/English catalog & order requests.
 - **Smart Development Manager (`مدير التطوير`)** — Goals with priorities, walls/resources/hero tracking, manual builder slots & reminders, daily & weekly plans.
+- **Autonomous AI Village Manager (`🤖 المدير الذكي`)** — Bilingual natural-language directives, dynamic priority queue, attack strategy recommendations from real `[API]` units, scheduled daily reports, and honest separation of `AUTO_VERIFIED` vs `BLOCKED_UNSUPPORTED` in-game actions (`/start_auto`, `/stop_auto`, `/pause`, `/resume`, `/status`, `/priorities`, `/daily_report`). See [docs/GAMEPLAY_INTEGRATION_AUDIT.md](docs/GAMEPLAY_INTEGRATION_AUDIT.md).
 - **Admin Panel (`لوحة الإدارة`)** — User management, ban/unban, bot stats, API usage & cache hit rate, error logs, broadcast messages, subscriptions, and service catalog management.
 
 ---
