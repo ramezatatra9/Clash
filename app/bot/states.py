@@ -47,3 +47,8 @@ class AdminStates(StatesGroup):
     waiting_ban_user_id = State()
     waiting_sub_input = State()
     waiting_service_input = State()
+
+
+class AIStates(StatesGroup):
+    waiting_instruction = State()
+

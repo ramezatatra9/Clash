@@ -56,13 +56,35 @@ def main_menu_kb(lang: str = "ar", *, is_admin: bool = False) -> InlineKeyboardM
         b.button(text=label, callback_data=cb)
     b.adjust(2)
 
-    b.row(InlineKeyboardButton(text=t("btn_dev_manager", lang), callback_data="dev:menu"))
+    b.row(
+        InlineKeyboardButton(text=t("btn_dev_manager", lang), callback_data="dev:menu"),
+        InlineKeyboardButton(
+            text="🤖 المدير الذكي (AI)" if lang == "ar" else "🤖 AI Manager",
+            callback_data="ai:menu",
+        ),
+    )
     b.row(
         InlineKeyboardButton(text=t("btn_lang_toggle", lang), callback_data="settings:lang"),
         InlineKeyboardButton(text=t("btn_settings", lang), callback_data="settings:menu"),
     )
     if is_admin:
         b.row(InlineKeyboardButton(text=t("btn_admin", lang), callback_data="admin:menu"))
+    return b.as_markup()
+
+
+def ai_menu_kb(mode: str, lang: str = "ar") -> InlineKeyboardMarkup:
+    b = InlineKeyboardBuilder()
+    if mode != "active":
+        b.button(text="▶️ تشغيل تلقائي" if lang == "ar" else "▶️ Start Auto", callback_data="ai:start")
+    else:
+        b.button(text="⏸️ إيقاف مؤقت" if lang == "ar" else "⏸️ Pause", callback_data="ai:pause")
+    b.button(text="⏹️ إيقاف كامل" if lang == "ar" else "⏹️ Stop", callback_data="ai:stop")
+    b.button(text="📋 الأولويات" if lang == "ar" else "📋 Priorities", callback_data="ai:priorities")
+    b.button(text="📅 التقرير اليومي" if lang == "ar" else "📅 Daily Report", callback_data="ai:daily")
+    b.button(text="📊 الحالة" if lang == "ar" else "📊 Status", callback_data="ai:status")
+    b.button(text="🗣️ إرسال أمر طبيعي" if lang == "ar" else "🗣️ Send Command", callback_data="ai:instruct")
+    b.adjust(2)
+    b.row(*nav_row(lang, back_cb="home", include_home=False))
     return b.as_markup()
 
 

@@ -7,6 +7,7 @@ from aiogram.fsm.storage.redis import RedisStorage
 from app.bot.handlers import (
     accounts,
     admin,
+    ai_auto,
     common,
     development,
     monitoring,
@@ -39,7 +40,7 @@ def create_dispatcher(
     dp.message.outer_middleware(middleware)
     dp.callback_query.outer_middleware(middleware)
 
-    # Register modular routers
+    # Register modular routers (ai_auto last so specific FSM states run first)
     dp.include_router(common.router)
     dp.include_router(accounts.router)
     dp.include_router(player.router)
@@ -50,4 +51,5 @@ def create_dispatcher(
     dp.include_router(monitoring.router)
     dp.include_router(store.router)
     dp.include_router(admin.router)
+    dp.include_router(ai_auto.router)
     return dp
