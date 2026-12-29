@@ -10,9 +10,13 @@ from sqlalchemy.orm import selectinload
 
 from app.config import Settings
 from app.core.security import esc
-from app.db.models import ManualBuilderSlot, MonitoredTarget, User
+from app.db.models import AIPlayerConfig, ManualBuilderSlot, MonitoredTarget, User
 from app.db.repositories import log_notification, record_player_snapshot
 from app.db.session import Database
+from app.services.ai_manager import (
+    evaluate_village_and_build_queue,
+    format_ai_daily_report,
+)
 from app.services.coc_api import CoCApiClient
 from app.services.coc_api.models import PlayerSummary
 
@@ -196,6 +200,49 @@ async def run_builder_reminders(bot: Bot | None, db: Database) -> int:
     return sent
 
 
+async def run_ai_management_cycle(bot: Bot | None, db: Database, coc: CoCApiClient) -> int:
+    """Evaluate active AIPlayerConfig records, verify real API upgrades, and send daily reports."""
+    if not coc.is_configured:
+        return 0
+    now = _utcnow()
+    processed = 0
+    async with db.session() as session:
+        res = await session.execute(select(AIPlayerConfig).where(AIPlayerConfig.mode == "active"))
+        configs = res.scalars().all()
+        for cfg in configs:
+            user = await session.scalar(select(User).where(User.id == cfg.user_id))
+            if user is None or user.is_banned or not user.notifications_enabled:
+                continue
+            try:
+                resp = await coc.get_player(cfg.player_tag, force_refresh=True)
+                summary = PlayerSummary.from_api(resp.data)
+                await record_player_snapshot(session, summary, min_gap_minutes=60)
+                tasks = await evaluate_village_and_build_queue(session, cfg, summary, lang=user.language)
+                processed += 1
+
+                due_daily = cfg.last_daily_report_at is None or (
+                    now - _as_utc(cfg.last_daily_report_at) >= timedelta(hours=24)
+                )
+                if due_daily:
+                    report = format_ai_daily_report(cfg, tasks, user.language)
+                    cfg.last_daily_report_at = now
+                    await session.commit()
+                    if bot is not None:
+                        try:
+                            await bot.send_message(user.telegram_id, report)
+                        except Exception as send_exc:
+                            logger.warning("Failed sending AI daily report to %s: %s", user.telegram_id, send_exc)
+                    await log_notification(
+                        session,
+                        user_id=user.id,
+                        event_type="ai_daily_report",
+                        summary=report[:450],
+                    )
+            except Exception as exc:
+                logger.warning("AI cycle failed for %s: %s", cfg.player_tag, exc)
+    return processed
+
+
 def build_scheduler(
     *, bot: Bot, db: Database, coc: CoCApiClient, settings: Settings
 ) -> AsyncIOScheduler:
@@ -215,6 +262,15 @@ def build_scheduler(
         minutes=settings.reminder_check_interval_minutes,
         args=[bot, db],
         id="builder_reminders",
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        run_ai_management_cycle,
+        "interval",
+        minutes=max(15, settings.monitor_check_interval_minutes * 3),
+        args=[bot, db, coc],
+        id="ai_management_cycle",
         max_instances=1,
         coalesce=True,
     )
